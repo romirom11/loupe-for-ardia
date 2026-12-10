@@ -63,16 +63,17 @@ function Divider() {
   return <div class="h-[1px] ml-[12px] bg-border" />;
 }
 
-function Row(props: { label: string; children?: unknown; tap?: () => void; divider?: boolean }) {
+function Row(props: { label: string; children?: unknown; tap?: () => void; divider?: boolean; inert?: boolean }) {
+  const tap = props.inert ? undefined : props.tap;
   return (
     <div class="flex flex-col">
       <div
         class={
-          props.tap
+          tap
             ? "flex flex-row items-center gap-[12px] h-[36px] px-[12px] cursor-pointer hover:bg-surface-hover"
             : "flex flex-row items-center gap-[12px] h-[36px] px-[12px]"
         }
-        onClick={props.tap ? () => props.tap?.() : undefined}
+        onClick={tap ? () => tap() : undefined}
       >
         <div class="flex-1 min-w-0 text-[13px] text-foreground truncate">{props.label}</div>
         {props.children}
@@ -82,15 +83,17 @@ function Row(props: { label: string; children?: unknown; tap?: () => void; divid
   );
 }
 
-function PopUpButton(props: { value: string; open: boolean; toggle: () => void }) {
+function PopUpButton(props: { value: string; open: boolean; toggle: () => void; inert?: boolean }) {
   return (
     <div
       class={
         props.open
           ? "flex flex-row items-center gap-[6px] h-[24px] pl-[9px] pr-[7px] rounded-[6px] bg-background border border-accent cursor-pointer"
-          : "flex flex-row items-center gap-[6px] h-[24px] pl-[9px] pr-[7px] rounded-[6px] bg-background border border-border cursor-pointer hover:border-muted"
+          : props.inert
+            ? "flex flex-row items-center gap-[6px] h-[24px] pl-[9px] pr-[7px] rounded-[6px] bg-background border border-border"
+            : "flex flex-row items-center gap-[6px] h-[24px] pl-[9px] pr-[7px] rounded-[6px] bg-background border border-border cursor-pointer hover:border-muted"
       }
-      onClick={() => props.toggle()}
+      onClick={props.inert ? undefined : () => props.toggle()}
     >
       <div class="text-[13px] text-foreground whitespace-nowrap">{props.value}</div>
       <div class="flex flex-col items-center justify-center w-[8px] text-[7px] leading-none text-muted">
@@ -101,7 +104,7 @@ function PopUpButton(props: { value: string; open: boolean; toggle: () => void }
   );
 }
 
-function Segmented(props: { options: Option[]; selected: string; pick: (value: string) => void }) {
+function Segmented(props: { options: Option[]; selected: string; pick: (value: string) => void; inert?: boolean }) {
   const index = Math.max(
     0,
     props.options.findIndex((option) => option.value === props.selected),
@@ -124,9 +127,11 @@ function Segmented(props: { options: Option[]; selected: string; pick: (value: s
           class={
             option.value === props.selected
               ? "flex items-center justify-center w-[72px] h-[22px] text-[12px] font-medium text-foreground"
-              : "flex items-center justify-center w-[72px] h-[22px] text-[12px] text-muted cursor-pointer hover:text-foreground"
+              : props.inert
+                ? "flex items-center justify-center w-[72px] h-[22px] text-[12px] text-muted"
+                : "flex items-center justify-center w-[72px] h-[22px] text-[12px] text-muted cursor-pointer hover:text-foreground"
           }
-          onClick={() => props.pick(option.value)}
+          onClick={props.inert ? undefined : () => props.pick(option.value)}
         >
           {option.label}
         </div>
@@ -152,13 +157,13 @@ function Switch(props: { on: boolean }) {
   );
 }
 
-function TextButton(props: { label: string; tap: () => void; tone?: "accent" | "danger" | "muted"; center?: boolean; divider?: boolean }) {
+function TextButton(props: { label: string; tap: () => void; tone?: "accent" | "danger" | "muted"; center?: boolean; divider?: boolean; inert?: boolean }) {
   const color = props.tone === "danger" ? "text-danger" : props.tone === "muted" ? "text-muted" : "text-accent";
   return (
     <div class="flex flex-col">
       <div
-        class={`flex flex-row items-center h-[36px] px-[12px] cursor-pointer hover:bg-surface-hover ${props.center ? "justify-center" : ""}`}
-        onClick={() => props.tap()}
+        class={`flex flex-row items-center h-[36px] px-[12px] ${props.inert ? "" : "cursor-pointer hover:bg-surface-hover"} ${props.center ? "justify-center" : ""}`}
+        onClick={props.inert ? undefined : () => props.tap()}
       >
         <div class={`text-[13px] ${color}`}>{props.label}</div>
       </div>
@@ -387,6 +392,7 @@ export default function LoupePanel(_props: {}, cx: ViewContext<{}>) {
   const hotkeyOptions: Option[] = HOTKEYS.map((key) => ({ value: key, label: KEY_LABELS[key] }));
   const languageLabel = (LANGUAGES.find((item) => item.code === settings.language) ?? LANGUAGES[1]).label;
   const codex = settings.provider === "codex";
+  const inert = menu !== null;
 
   const commands = (key: ListKey, footer: string) => {
     const list = settings[key];
@@ -401,13 +407,13 @@ export default function LoupePanel(_props: {}, cx: ViewContext<{}>) {
           </div>
         ) : null}
         {list.map((action) => (
-          <Row key={action.id} label={action.name.trim() || "Untitled Command"} tap={() => navigate({ list: key, id: action.id })}>
+          <Row key={action.id} inert={inert} label={action.name.trim() || "Untitled Command"} tap={() => navigate({ list: key, id: action.id })}>
             <div class="text-[12px] text-muted">{KIND_LABELS[action.kind]}</div>
             <div class="text-[15px] text-muted">›</div>
           </Row>
         ))}
-        {list.length < MAX_ACTIONS ? <TextButton label="Add Command" tap={() => addAction(key)} /> : null}
-        <TextButton label="Restore Defaults…" tone="muted" divider={false} tap={() => setConfirm({ kind: "reset", list: key })} />
+        {list.length < MAX_ACTIONS ? <TextButton inert={inert} label="Add Command" tap={() => addAction(key)} /> : null}
+        <TextButton inert={inert} label="Restore Defaults…" tone="muted" divider={false} tap={() => setConfirm({ kind: "reset", list: key })} />
       </Group>
     );
   };
@@ -447,6 +453,7 @@ export default function LoupePanel(_props: {}, cx: ViewContext<{}>) {
               { value: "codex", label: "Codex" },
             ]}
             selected={settings.provider}
+            inert={inert}
             pick={(value) => change({ provider: value as Provider })}
           />
         </Row>
@@ -458,23 +465,25 @@ export default function LoupePanel(_props: {}, cx: ViewContext<{}>) {
                 { value: "gpt-6.2-sol", label: "Sol" },
               ]}
               selected={settings.codexModel}
+              inert={inert}
               pick={(value) => change({ codexModel: value as CodexModel })}
             />
           ) : (
             <Segmented
               options={(["haiku", "sonnet"] as Model[]).map((model) => ({ value: model, label: model === "haiku" ? "Haiku" : "Sonnet" }))}
               selected={settings.model}
+              inert={inert}
               pick={(value) => change({ model: value as Model })}
             />
           )}
         </Row>
         <Row label="Answer language">
-          <PopUpButton value={languageLabel} open={menu?.id === "language"} toggle={() => openMenu("language")} />
+          <PopUpButton inert={inert} value={languageLabel} open={menu?.id === "language"} toggle={() => openMenu("language")} />
         </Row>
         <Row label="Circle shortcut">
-          <PopUpButton value={`${KEY_LABELS[settings.hotkey]} twice`} open={menu?.id === "hotkey"} toggle={() => openMenu("hotkey")} />
+          <PopUpButton inert={inert} value={`${KEY_LABELS[settings.hotkey]} twice`} open={menu?.id === "hotkey"} toggle={() => openMenu("hotkey")} />
         </Row>
-        <Row label="Show dot on text selection" divider={false} tap={() => change({ selectionBar: !settings.selectionBar })}>
+        <Row label="Show dot on text selection" divider={false} inert={inert} tap={() => change({ selectionBar: !settings.selectionBar })}>
           <Switch on={settings.selectionBar} />
         </Row>
       </Group>
