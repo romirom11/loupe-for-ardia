@@ -324,10 +324,12 @@
 
   function showDot(current) {
     mount();
-    const rects = current.rects;
-    const last = rects.length ? rects[rects.length - 1] : current.anchor;
-    const x = Math.min(window.innerWidth - 14, last.right + 10);
-    const y = Math.max(14, last.top - 2);
+    const rects = current.rects.filter((r) => r.height > 0);
+    const top = rects.length ? Math.min(...rects.map((r) => r.top)) : current.anchor.top;
+    const firstLine = rects.filter((r) => r.top - top < 4);
+    const left = firstLine.length ? Math.min(...firstLine.map((r) => r.left)) : current.anchor.left;
+    const x = Math.max(14, Math.min(window.innerWidth - 14, left - 6));
+    const y = Math.max(14, Math.min(window.innerHeight - 14, top - 6));
     ui.dot.style.left = `${Math.round(x)}px`;
     ui.dot.style.top = `${Math.round(y)}px`;
     ui.dot.title = t().actions;
