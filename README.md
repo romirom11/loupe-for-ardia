@@ -41,15 +41,23 @@ and no server.
 curl -fsSL https://raw.githubusercontent.com/romirom11/loupe-for-ardia/main/install.sh | sh
 ```
 
-Or clone it yourself. The folder must be named `loupe`:
+The script clones this repo into Ardia's plugins folder, `~/.config/ardia/plugins/loupe`. That is the same thing
+Ardia asks for ("put a plugin's folder in the plugins folder"), done with git so updates are one command. You can also
+do it by hand. The folder must be named `loupe`:
 
 ```sh
 git clone https://github.com/romirom11/loupe-for-ardia.git ~/.config/ardia/plugins/loupe
 ```
 
+If you'd rather use Ardia's own installer, download the repo (**Code › Download ZIP**), unzip it, rename the folder
+to `loupe` and run `ardia plugins install ~/Downloads/loupe`. It copies the folder, so updating means downloading it
+again and adding `--force`.
+
 Then in Ardia:
 
-1. Open **Settings › Plugins › Plugin Access**.
+1. Open **Settings › Plugins** and scroll down to **Plugin Access**. The **Plugins** list above it can still say
+   "None yet": in Ardia 0.2.51 that list doesn't show plugins like Loupe, and the **Plugin Access** cards are where
+   they appear.
 2. On the **Loupe** card, turn on **Enabled**, **Subprocesses** and **Page Scripts and Styles**.
 
 To update, run the install command again, or `git pull` in `~/.config/ardia/plugins/loupe`. Ardia reloads the plugin

@@ -12,4 +12,4 @@ else
   git clone --depth 1 "$repo" "$target"
 fi
 echo "Loupe is in $target."
-echo "In Ardia, open Settings > Plugins > Plugin Access and turn on Enabled, Subprocesses and Page Scripts and Styles on the Loupe card."
+echo "In Ardia, open Settings > Plugins, scroll down to Plugin Access and turn on Enabled, Subprocesses and Page Scripts and Styles on the Loupe card."
