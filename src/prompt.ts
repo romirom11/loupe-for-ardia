@@ -2,9 +2,12 @@ export type Hotkey = "Alt" | "Shift" | "Control" | "Meta";
 export type Model = "haiku" | "sonnet";
 export type Provider = "claude" | "codex";
 export type CodexModel = "gpt-6-luna" | "gpt-6.2-sol";
-export type ActionKind = "prompt" | "url" | "copy";
+import { ICON_IDS } from "./icons";
 
-export type QuickAction = { id: string; name: string; kind: ActionKind; template: string };
+export type ActionKind = "prompt" | "url" | "copy";
+export type BarStyle = "names" | "icons" | "both";
+
+export type QuickAction = { id: string; name: string; kind: ActionKind; template: string; icon: string };
 
 export type Settings = {
   language: string;
@@ -13,6 +16,7 @@ export type Settings = {
   codexModel: CodexModel;
   hotkey: Hotkey;
   selectionBar: boolean;
+  barStyle: BarStyle;
   textActions: QuickAction[];
   areaActions: QuickAction[];
 };
@@ -37,26 +41,28 @@ export const MODELS: Model[] = ["haiku", "sonnet"];
 export const PROVIDERS: Provider[] = ["claude", "codex"];
 export const CODEX_MODELS: CodexModel[] = ["gpt-6-luna", "gpt-6.2-sol"];
 export const KINDS: ActionKind[] = ["prompt", "url", "copy"];
+export const BAR_STYLES: BarStyle[] = ["names", "icons", "both"];
 export const MAX_ACTIONS = 12;
 
 export const SETTINGS_KEY = "settings";
 
-const PRESETS: Record<string, [string, ActionKind, string]> = {
-  explain: ["Explain", "prompt", "Briefly explain what this means and why it matters on this page. If it is code, say what it does."],
+const PRESETS: Record<string, [string, ActionKind, string, string]> = {
+  explain: ["Explain", "prompt", "Briefly explain what this means and why it matters on this page. If it is code, say what it does.", "lightbulb"],
   translate: [
     "Translate",
     "prompt",
     "Translate into {language} naturally, like a professional localizer who knows the page. Keep names, numbers, code and formatting. Output only the translation. If it is already in that language, translate it into English.",
+    "languages",
   ],
-  summarize: ["Summarize", "prompt", "Summarize as a short list of the key points."],
-  copy: ["Copy", "copy", ""],
+  summarize: ["Summarize", "prompt", "Summarize as a short list of the key points.", "list"],
+  copy: ["Copy", "copy", "", "copy"],
 };
 
 const LEGACY_NAMES = new Set(["Пояснити", "Перекласти", "Підсумувати", "Копіювати"]);
 
 function preset(key: string): QuickAction {
-  const [name, kind, template] = PRESETS[key];
-  return { id: key, name, kind, template };
+  const [name, kind, template, icon] = PRESETS[key];
+  return { id: key, name, kind, template, icon };
 }
 
 export function defaultTextActions(): QuickAction[] {
@@ -86,8 +92,10 @@ function cleanActions(raw: unknown): QuickAction[] | null {
     let id = typeof value.id === "string" && /^[A-Za-z0-9_-]{1,40}$/.test(value.id) ? value.id : newActionId();
     if (seen.has(id)) id = newActionId();
     seen.add(id);
+    const icon =
+      typeof value.icon === "string" ? (ICON_IDS.has(value.icon) ? value.icon : "") : PRESETS[id] ? PRESETS[id][3] : "";
     if (PRESETS[id] && LEGACY_NAMES.has(name)) out.push(preset(id));
-    else out.push({ id, name, kind, template });
+    else out.push({ id, name, kind, template, icon });
     if (out.length >= MAX_ACTIONS) break;
   }
   return out;
@@ -101,9 +109,10 @@ export function normalize(raw: unknown): Settings {
   const codexModel = CODEX_MODELS.includes(value.codexModel as CodexModel) ? (value.codexModel as CodexModel) : "gpt-6-luna";
   const hotkey = HOTKEYS.includes(value.hotkey as Hotkey) ? (value.hotkey as Hotkey) : "Alt";
   const selectionBar = typeof value.selectionBar === "boolean" ? value.selectionBar : true;
+  const barStyle = BAR_STYLES.includes(value.barStyle as BarStyle) ? (value.barStyle as BarStyle) : "names";
   const textActions = cleanActions(value.textActions) ?? defaultTextActions();
   const areaActions = cleanActions(value.areaActions) ?? defaultAreaActions();
-  return { language, provider, model, codexModel, hotkey, selectionBar, textActions, areaActions };
+  return { language, provider, model, codexModel, hotkey, selectionBar, barStyle, textActions, areaActions };
 }
 
 export function languageName(code: string): string {

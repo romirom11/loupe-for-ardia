@@ -1,7 +1,8 @@
 import type { ViewContext } from "ardia/ui";
 import { Animated, Modal, TextInput } from "ardia/widgets";
 import { HOTKEYS, LANGUAGES, MAX_ACTIONS, defaultAreaActions, defaultTextActions, newActionId, normalize } from "./prompt";
-import type { ActionKind, CodexModel, Hotkey, Model, Provider, QuickAction, Settings } from "./prompt";
+import type { ActionKind, BarStyle, CodexModel, Hotkey, Model, Provider, QuickAction, Settings } from "./prompt";
+import { ICONS, iconImage } from "./icons";
 import { loadSettings, saveSettings } from "./store";
 import { closeSettings } from "./dock";
 
@@ -19,6 +20,8 @@ const DIVIDER_H = 1;
 const MENU_ROW_H = 26;
 const SEGMENT_W = 72;
 const FADE_MS = 140;
+const ICON_TINT = "#8e8e93";
+const ICON_ON_ACCENT = "#ffffff";
 
 const GENERAL_ROWS = { assistant: 0, model: 1, language: 2, hotkey: 3, dot: 4 };
 
@@ -63,7 +66,46 @@ function Divider() {
   return <div class="h-[1px] ml-[12px] bg-border" />;
 }
 
-function Row(props: { label: string; children?: unknown; tap?: () => void; divider?: boolean; inert?: boolean }) {
+function Glyph(props: { id: string; color?: string; size?: number }) {
+  const size = props.size ?? 16;
+  const src = iconImage(props.id, props.color ?? ICON_TINT);
+  if (!src) return <div class={`w-[${size}px] h-[${size}px] shrink-0`} />;
+  return <img src={src} class={`w-[${size}px] h-[${size}px] shrink-0`} />;
+}
+
+function IconPicker(props: { selected: string; pick: (id: string) => void }) {
+  const tile = (id: string, on: boolean, content: unknown) => (
+    <div
+      key={id || "none"}
+      class={
+        on
+          ? "flex items-center justify-center w-[32px] h-[32px] rounded-[7px] bg-accent"
+          : "flex items-center justify-center w-[32px] h-[32px] rounded-[7px] cursor-pointer hover:bg-surface-hover"
+      }
+      onClick={() => props.pick(id)}
+    >
+      {content}
+    </div>
+  );
+  return (
+    <div class="flex flex-row flex-wrap gap-[4px] p-[8px]">
+      {tile(
+        "",
+        props.selected === "",
+        <div class={props.selected === "" ? "text-[11px] text-accent-foreground" : "text-[11px] text-muted"}>None</div>,
+      )}
+      {ICONS.map((icon) =>
+        tile(
+          icon.id,
+          props.selected === icon.id,
+          <Glyph id={icon.id} color={props.selected === icon.id ? ICON_ON_ACCENT : ICON_TINT} />,
+        ),
+      )}
+    </div>
+  );
+}
+
+function Row(props: { label: string; children?: unknown; tap?: () => void; divider?: boolean; inert?: boolean; icon?: string }) {
   const tap = props.inert ? undefined : props.tap;
   return (
     <div class="flex flex-col">
@@ -75,6 +117,7 @@ function Row(props: { label: string; children?: unknown; tap?: () => void; divid
         }
         onClick={tap ? () => tap() : undefined}
       >
+        {props.icon !== undefined ? <Glyph id={props.icon} /> : null}
         <div class="flex-1 min-w-0 text-[13px] text-foreground truncate">{props.label}</div>
         {props.children}
       </div>
@@ -278,7 +321,7 @@ export default function LoupePanel(_props: {}, cx: ViewContext<{}>) {
   };
 
   const addAction = (key: ListKey) => {
-    const fresh: QuickAction = { id: newActionId(), name: "New Command", kind: "prompt", template: "" };
+    const fresh: QuickAction = { id: newActionId(), name: "New Command", kind: "prompt", template: "", icon: "sparkles" };
     changeList(key, [...settings[key], fresh]);
     navigate({ list: key, id: fresh.id });
   };
@@ -351,6 +394,16 @@ export default function LoupePanel(_props: {}, cx: ViewContext<{}>) {
             />
           </Row>
         </Group>
+        <Group
+          title="Icon"
+          footer={
+            settings.barStyle === "names"
+              ? "The bar shows names right now. Pick Icons or Both under Command bar in Loupe Settings to see icons."
+              : "Shown in the bar. Hover over an icon to see the command's name."
+          }
+        >
+          <IconPicker selected={editing.icon} pick={(id) => updateAction(screen.list, editing.id, { icon: id })} />
+        </Group>
         {editing.kind === "copy" ? (
           <div class="px-[4px] text-[11px] leading-snug text-muted">{KIND_FOOTERS.copy}</div>
         ) : (
@@ -407,7 +460,7 @@ export default function LoupePanel(_props: {}, cx: ViewContext<{}>) {
           </div>
         ) : null}
         {list.map((action) => (
-          <Row key={action.id} inert={inert} label={action.name.trim() || "Untitled Command"} tap={() => navigate({ list: key, id: action.id })}>
+          <Row key={action.id} inert={inert} icon={action.icon} label={action.name.trim() || "Untitled Command"} tap={() => navigate({ list: key, id: action.id })}>
             <div class="text-[12px] text-muted">{KIND_LABELS[action.kind]}</div>
             <div class="text-[15px] text-muted">›</div>
           </Row>
@@ -483,8 +536,20 @@ export default function LoupePanel(_props: {}, cx: ViewContext<{}>) {
         <Row label="Circle shortcut">
           <PopUpButton inert={inert} value={`${KEY_LABELS[settings.hotkey]} twice`} open={menu?.id === "hotkey"} toggle={() => openMenu("hotkey")} />
         </Row>
-        <Row label="Show dot on text selection" divider={false} inert={inert} tap={() => change({ selectionBar: !settings.selectionBar })}>
+        <Row label="Show dot on text selection" inert={inert} tap={() => change({ selectionBar: !settings.selectionBar })}>
           <Switch on={settings.selectionBar} />
+        </Row>
+        <Row label="Command bar" divider={false}>
+          <Segmented
+            options={[
+              { value: "names", label: "Names" },
+              { value: "icons", label: "Icons" },
+              { value: "both", label: "Both" },
+            ]}
+            selected={settings.barStyle}
+            inert={inert}
+            pick={(value) => change({ barStyle: value as BarStyle })}
+          />
         </Row>
       </Group>
       {commands("textActions", "Shown when you click the dot next to selected text.")}

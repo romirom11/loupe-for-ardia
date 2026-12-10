@@ -17,15 +17,16 @@ and no server.
 - **Answer card:** the answer appears beside what you marked (Claude streams it, Codex shows it when done). You can
   ask follow-ups in the card. **Esc** closes it.
 - **Quick commands you define:** each one is a **Prompt** (`{text}` is the selection, `{language}` your answer
-  language), a **Link** (`https://www.google.com/search?q={text}`) or **Copy**. There are separate lists for
-  selected text and for circled areas.
+  language), a **Link** (`https://www.google.com/search?q={text}`) or **Copy**, with an icon you pick. The bar can
+  show names, icons or both. There are separate lists for selected text and for circled areas.
 - **Settings sidebar:** opens from the gear in the bar or the card, or with the **Loupe: Settings** command. It
   holds:
   - the assistant (Claude or Codex) and its model: Haiku or Sonnet, Luna or Sol;
   - the answer language;
   - the circle shortcut (Option, Shift, Control or Command, pressed twice);
   - the selection dot;
-  - your quick commands.
+  - whether the bar shows names, icons or both;
+  - your quick commands and their icons.
 
 ## Requirements
 
@@ -111,3 +112,5 @@ processes and console.
 ## License
 
 [MIT](LICENSE)
+
+Command icons come from [Lucide](https://lucide.dev) (ISC license, see `LICENSES/lucide.txt`).

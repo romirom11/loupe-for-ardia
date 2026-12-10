@@ -5,6 +5,7 @@ import { call } from "ardia/browser";
 import { command } from "ardia/chrome";
 import { path as storagePath, writeFile } from "ardia/storage";
 import { CODEX_IMAGE_SCRIPT, claudeArgs, codexArgs, codexPrompt, inputLine, parseCodexLine, parseLine, problemText } from "./prompt";
+import { iconBodies } from "./icons";
 import { loadSettings } from "./store";
 import { openSettings, toggleSettings } from "./dock";
 import type { Ask, Provider, Settings } from "./prompt";
@@ -189,6 +190,9 @@ message.on((event: BridgeMessage) => {
   switch (event.topic) {
     case "settings":
       loadSettings().then((value) => answer(event, value));
+      return;
+    case "icons":
+      answer(event, iconBodies());
       return;
     case "openSettings":
       void openSettings();

@@ -42,14 +42,15 @@
     model: "haiku",
     hotkey: "Alt",
     selectionBar: true,
+    barStyle: "names",
     textActions: [
-      { id: "explain", name: "Explain", kind: "prompt", template: "Briefly explain what this means and why it matters on this page." },
-      { id: "translate", name: "Translate", kind: "prompt", template: "Translate into {language} naturally, with the page's context. Output only the translation." },
-      { id: "copy", name: "Copy", kind: "copy", template: "" },
+      { id: "explain", name: "Explain", kind: "prompt", icon: "lightbulb", template: "Briefly explain what this means and why it matters on this page." },
+      { id: "translate", name: "Translate", kind: "prompt", icon: "languages", template: "Translate into {language} naturally, with the page's context. Output only the translation." },
+      { id: "copy", name: "Copy", kind: "copy", icon: "copy", template: "" },
     ],
     areaActions: [
-      { id: "explain", name: "Explain", kind: "prompt", template: "Briefly explain what this means and why it matters on this page." },
-      { id: "copy", name: "Copy", kind: "copy", template: "" },
+      { id: "explain", name: "Explain", kind: "prompt", icon: "lightbulb", template: "Briefly explain what this means and why it matters on this page." },
+      { id: "copy", name: "Copy", kind: "copy", icon: "copy", template: "" },
     ],
   };
   const t = () => STRINGS.en;
@@ -63,6 +64,18 @@
     );
   loadSettings();
   window.addEventListener("focus", loadSettings);
+
+  let icons = {};
+  bridge.request("icons").then(
+    (value) => {
+      if (value && typeof value === "object") icons = value;
+    },
+    () => {},
+  );
+  const iconSvg = (id) =>
+    typeof icons[id] === "string"
+      ? `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icons[id]}</svg>`
+      : "";
 
   const CSS = `
     :host { all: initial; }
@@ -123,6 +136,9 @@
       font: 500 12px/1.25 -apple-system, BlinkMacSystemFont, system-ui, sans-serif; color: #fafafa; white-space: nowrap;
     }
     .bar button:hover { background: rgba(255, 255, 255, 0.12); }
+    .bar button.glyph { display: inline-flex; align-items: center; justify-content: center; padding: 5px 6px; }
+    .bar button.labelled { display: inline-flex; align-items: center; gap: 5px; padding-left: 7px; }
+    .bar button svg { width: 14px; height: 14px; flex: none; display: block; }
     .bar .sep { width: 1px; align-self: stretch; margin: 4px 2px; background: rgba(255, 255, 255, 0.14); }
     .bar .busy { opacity: 0.55; }
     .bar input {
@@ -773,15 +789,16 @@
   function perform(action, node, mode) {
     if (!target) return;
     if (action.kind === "copy") {
-      const label = node.textContent;
+      const saved = node.innerHTML;
       node.classList.add("busy");
       copyTarget().then((ok) => {
         node.classList.remove("busy");
         if (!ok) return;
-        node.textContent = t().copied;
+        if (node.classList.contains("glyph")) node.innerHTML = ICON_DONE;
+        else node.textContent = t().copied;
         setTimeout(() => {
           if (mode === "selection") dismiss();
-          else node.textContent = label;
+          else node.innerHTML = saved;
         }, 700);
       });
       return;
@@ -809,7 +826,19 @@
       if (!action || !action.name || !action.name.trim()) continue;
       if (action.kind === "url" && !hasText) continue;
       if (action.kind === "copy" && !hasText && mode !== "area") continue;
-      ui.bar.append(button(action.name, (node) => perform(action, node, mode)));
+      const node = button(action.name, (current) => perform(action, current, mode));
+      const svg = settings.barStyle !== "names" && action.icon ? iconSvg(action.icon) : "";
+      if (svg && settings.barStyle === "icons") {
+        node.classList.add("glyph");
+        node.innerHTML = svg;
+        node.title = action.name;
+        node.setAttribute("aria-label", action.name);
+      } else if (svg) {
+        node.classList.add("labelled");
+        node.innerHTML = svg;
+        node.append(action.name);
+      }
+      ui.bar.append(node);
     }
     if (ui.bar.childElementCount > 0) ui.bar.append(el("div", "sep"));
     const input = el("input");
