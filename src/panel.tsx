@@ -1,14 +1,26 @@
 import type { ViewContext } from "ardia/ui";
-import { Modal, TextInput } from "ardia/widgets";
+import { Animated, Modal, TextInput } from "ardia/widgets";
 import { HOTKEYS, LANGUAGES, MAX_ACTIONS, defaultAreaActions, defaultTextActions, newActionId, normalize } from "./prompt";
 import type { ActionKind, CodexModel, Hotkey, Model, Provider, QuickAction, Settings } from "./prompt";
 import { loadSettings, saveSettings } from "./store";
 import { closeSettings } from "./dock";
 
 type ListKey = "textActions" | "areaActions";
-type Menu = "language" | "hotkey" | null;
+type MenuId = "language" | "hotkey";
+type MenuState = { id: MenuId; shown: boolean } | null;
 type Confirm = { kind: "reset"; list: ListKey } | { kind: "delete"; list: ListKey; id: string } | null;
 type Screen = { list: ListKey; id: string } | null;
+type Option = { value: string; label: string };
+
+const TITLE_H = 18;
+const TITLE_GAP = 6;
+const ROW_H = 36;
+const DIVIDER_H = 1;
+const MENU_ROW_H = 26;
+const SEGMENT_W = 72;
+const FADE_MS = 140;
+
+const GENERAL_ROWS = { assistant: 0, model: 1, language: 2, hotkey: 3, dot: 4 };
 
 const LIST_TITLES: Record<ListKey, string> = {
   textActions: "Text Selection Commands",
@@ -31,10 +43,16 @@ const KIND_FOOTERS: Record<ActionKind, string> = {
   copy: "Copies the selected text, or a screenshot of the circled area when it has no readable text.",
 };
 
+function rowBottom(index: number): number {
+  return TITLE_H + TITLE_GAP + 1 + index * (ROW_H + DIVIDER_H) + ROW_H;
+}
+
 function Group(props: { title?: string; footer?: string; children?: unknown }) {
   return (
     <div class="flex flex-col gap-[6px]">
-      {props.title ? <div class="px-[4px] text-[12px] font-semibold text-muted">{props.title}</div> : null}
+      {props.title ? (
+        <div class="flex flex-row items-end h-[18px] px-[4px] text-[12px] font-semibold text-muted">{props.title}</div>
+      ) : null}
       <div class="flex flex-col rounded-[10px] bg-surface border border-border overflow-hidden">{props.children}</div>
       {props.footer ? <div class="px-[4px] text-[11px] leading-snug text-muted">{props.footer}</div> : null}
     </div>
@@ -51,8 +69,8 @@ function Row(props: { label: string; children?: unknown; tap?: () => void; divid
       <div
         class={
           props.tap
-            ? "flex flex-row items-center gap-[12px] min-h-[36px] px-[12px] cursor-pointer hover:bg-surface-hover"
-            : "flex flex-row items-center gap-[12px] min-h-[36px] px-[12px]"
+            ? "flex flex-row items-center gap-[12px] h-[36px] px-[12px] cursor-pointer hover:bg-surface-hover"
+            : "flex flex-row items-center gap-[12px] h-[36px] px-[12px]"
         }
         onClick={props.tap ? () => props.tap?.() : undefined}
       >
@@ -69,45 +87,44 @@ function PopUpButton(props: { value: string; open: boolean; toggle: () => void }
     <div
       class={
         props.open
-          ? "flex flex-row items-center gap-[6px] h-[24px] pl-[8px] pr-[6px] rounded-[6px] bg-surface-hover border border-accent cursor-pointer"
-          : "flex flex-row items-center gap-[6px] h-[24px] pl-[8px] pr-[6px] rounded-[6px] bg-surface-hover border border-border cursor-pointer hover:border-muted"
+          ? "flex flex-row items-center gap-[6px] h-[24px] pl-[9px] pr-[7px] rounded-[6px] bg-background border border-accent cursor-pointer"
+          : "flex flex-row items-center gap-[6px] h-[24px] pl-[9px] pr-[7px] rounded-[6px] bg-background border border-border cursor-pointer hover:border-muted"
       }
       onClick={() => props.toggle()}
     >
       <div class="text-[13px] text-foreground whitespace-nowrap">{props.value}</div>
-      <div class="text-[10px] text-muted">{props.open ? "▲" : "▼"}</div>
+      <div class="flex flex-col items-center justify-center w-[8px] text-[7px] leading-none text-muted">
+        <div>▲</div>
+        <div>▼</div>
+      </div>
     </div>
   );
 }
 
-function MenuList(props: { options: { value: string; label: string }[]; selected: string; pick: (value: string) => void }) {
-  return (
-    <div class="flex flex-col py-[4px] bg-background">
-      {props.options.map((option) => (
-        <div
-          key={option.value}
-          class="flex flex-row items-center gap-[8px] h-[28px] px-[12px] cursor-pointer hover:bg-accent hover:text-accent-foreground"
-          onClick={() => props.pick(option.value)}
-        >
-          <div class="w-[14px] text-[12px]">{option.value === props.selected ? "✓" : ""}</div>
-          <div class="text-[13px]">{option.label}</div>
-        </div>
-      ))}
-      <Divider />
-    </div>
+function Segmented(props: { options: Option[]; selected: string; pick: (value: string) => void }) {
+  const index = Math.max(
+    0,
+    props.options.findIndex((option) => option.value === props.selected),
   );
-}
-
-function Segmented(props: { options: { value: string; label: string }[]; selected: string; pick: (value: string) => void }) {
   return (
-    <div class="flex flex-row p-[2px] gap-[2px] rounded-[7px] bg-surface-hover">
+    <div class="relative flex flex-row p-[2px] rounded-[7px] bg-surface-hover">
+      <Animated
+        class="absolute rounded-[5px] bg-background shadow-sm"
+        x={2 + index * SEGMENT_W}
+        y={2}
+        width={SEGMENT_W}
+        height={22}
+        easing="spring"
+        stiffness={420}
+        damping={34}
+      />
       {props.options.map((option) => (
         <div
           key={option.value}
           class={
             option.value === props.selected
-              ? "flex items-center justify-center min-w-[64px] h-[22px] px-[10px] rounded-[5px] bg-background shadow-sm text-[12px] font-medium text-foreground"
-              : "flex items-center justify-center min-w-[64px] h-[22px] px-[10px] rounded-[5px] text-[12px] text-muted cursor-pointer hover:text-foreground"
+              ? "flex items-center justify-center w-[72px] h-[22px] text-[12px] font-medium text-foreground"
+              : "flex items-center justify-center w-[72px] h-[22px] text-[12px] text-muted cursor-pointer hover:text-foreground"
           }
           onClick={() => props.pick(option.value)}
         >
@@ -120,14 +137,17 @@ function Segmented(props: { options: { value: string; label: string }[]; selecte
 
 function Switch(props: { on: boolean }) {
   return (
-    <div
-      class={
-        props.on
-          ? "flex flex-row items-center justify-end w-[32px] h-[18px] p-[2px] rounded-full bg-accent cursor-pointer"
-          : "flex flex-row items-center justify-start w-[32px] h-[18px] p-[2px] rounded-full bg-border cursor-pointer"
-      }
-    >
-      <div class="w-[14px] h-[14px] rounded-full bg-[#ffffff] shadow-sm" />
+    <div class={props.on ? "relative w-[32px] h-[18px] rounded-full bg-accent" : "relative w-[32px] h-[18px] rounded-full bg-border"}>
+      <Animated
+        class="absolute rounded-full bg-[#ffffff] shadow-sm"
+        x={props.on ? 16 : 2}
+        y={2}
+        width={14}
+        height={14}
+        easing="spring"
+        stiffness={520}
+        damping={36}
+      />
     </div>
   );
 }
@@ -137,7 +157,7 @@ function TextButton(props: { label: string; tap: () => void; tone?: "accent" | "
   return (
     <div class="flex flex-col">
       <div
-        class={`flex flex-row items-center min-h-[36px] px-[12px] cursor-pointer hover:bg-surface-hover ${props.center ? "justify-center" : ""}`}
+        class={`flex flex-row items-center h-[36px] px-[12px] cursor-pointer hover:bg-surface-hover ${props.center ? "justify-center" : ""}`}
         onClick={() => props.tap()}
       >
         <div class={`text-[13px] ${color}`}>{props.label}</div>
@@ -169,12 +189,38 @@ function Header(props: { title: string; back?: () => void }) {
   );
 }
 
+function DropdownMenu(props: { top: number; shown: boolean; options: Option[]; selected: string; pick: (value: string) => void; settle: () => void }) {
+  return (
+    <Animated
+      class="absolute right-[24px] w-[190px] flex flex-col p-[5px] rounded-[9px] bg-elevated border border-border shadow-lg"
+      y={props.shown ? props.top : props.top - 6}
+      opacity={props.shown ? 1 : 0}
+      easing="ease-out"
+      durationMs={FADE_MS}
+      onSettle={() => props.settle()}
+    >
+      {props.options.map((option) => (
+        <div
+          key={option.value}
+          class="flex flex-row items-center gap-[6px] h-[26px] px-[8px] rounded-[5px] text-foreground cursor-pointer hover:bg-accent hover:text-accent-foreground"
+          onClick={() => props.pick(option.value)}
+        >
+          <div class="w-[14px] text-[12px]">{option.value === props.selected ? "✓" : ""}</div>
+          <div class="text-[13px] whitespace-nowrap">{option.label}</div>
+        </div>
+      ))}
+    </Animated>
+  );
+}
+
 export default function LoupePanel(_props: {}, cx: ViewContext<{}>) {
   const [settings, setSettings] = cx.useState<Settings>(() => normalize(null));
-  const [menu, setMenu] = cx.useState<Menu>(null);
+  const [menu, setMenu] = cx.useState<MenuState>(null);
   const [screen, setScreen] = cx.useState<Screen>(null);
   const [confirm, setConfirm] = cx.useState<Confirm>(null);
+  const [shown, setShown] = cx.useState<number>(1);
   const loaded = cx.useRef<boolean>(false);
+  const screenKey = cx.useRef<number>(0);
 
   if (!loaded.current) {
     loaded.current = true;
@@ -187,6 +233,28 @@ export default function LoupePanel(_props: {}, cx: ViewContext<{}>) {
     const next = normalize({ ...settings, ...patch });
     setSettings(next);
     saveSettings(next).catch(() => {});
+  };
+
+  const openMenu = (id: MenuId) => {
+    if (menu && menu.id === id) {
+      closeMenu();
+      return;
+    }
+    setMenu({ id, shown: false });
+    setTimeout(() => setMenu((current) => (current && current.id === id ? { id, shown: true } : current)), 16);
+  };
+
+  const closeMenu = () => {
+    setMenu((current) => (current ? { id: current.id, shown: false } : null));
+    setTimeout(() => setMenu((current) => (current && !current.shown ? null : current)), FADE_MS + 60);
+  };
+
+  const navigate = (next: Screen) => {
+    setMenu(null);
+    screenKey.current += 1;
+    setShown(0);
+    setScreen(next);
+    setTimeout(() => setShown(1), 16);
   };
 
   const changeList = (key: ListKey, list: QuickAction[]) => change({ [key]: list } as Partial<Settings>);
@@ -207,7 +275,7 @@ export default function LoupePanel(_props: {}, cx: ViewContext<{}>) {
   const addAction = (key: ListKey) => {
     const fresh: QuickAction = { id: newActionId(), name: "New Command", kind: "prompt", template: "" };
     changeList(key, [...settings[key], fresh]);
-    setScreen({ list: key, id: fresh.id });
+    navigate({ list: key, id: fresh.id });
   };
 
   const runConfirm = () => {
@@ -218,7 +286,7 @@ export default function LoupePanel(_props: {}, cx: ViewContext<{}>) {
       changeList(current.list, current.list === "textActions" ? defaultTextActions() : defaultAreaActions());
     } else {
       changeList(current.list, settings[current.list].filter((item) => item.id !== current.id));
-      setScreen(null);
+      navigate(null);
     }
   };
 
@@ -240,72 +308,85 @@ export default function LoupePanel(_props: {}, cx: ViewContext<{}>) {
     />
   );
 
+  const page = (title: string, body: unknown, back?: () => void) => (
+    <div class="flex flex-col size-full bg-background text-foreground">
+      <Header title={title} back={back} />
+      <div class="flex flex-col flex-1 min-h-0 overflow-y-scroll">
+        <Animated key={screenKey.current} class="relative flex flex-col" opacity={shown} easing="ease-out" durationMs={180}>
+          {body}
+        </Animated>
+      </div>
+      {modal}
+    </div>
+  );
+
   const editing = screen ? settings[screen.list].find((item) => item.id === screen.id) ?? null : null;
 
   if (screen && editing) {
     const list = settings[screen.list];
     const index = list.findIndex((item) => item.id === editing.id);
-    return (
-      <div class="flex flex-col size-full bg-background text-foreground">
-        <Header title={editing.name.trim() || "Untitled Command"} back={() => setScreen(null)} />
-        <div class="flex flex-col flex-1 min-h-0 gap-[20px] px-[12px] pb-[24px] overflow-y-scroll">
-          <Group title="Command">
-            <Row label="Name">
-              <div class="w-[60%]">
-                <TextInput
-                  placeholder="Name shown in the bar"
-                  value={editing.name}
-                  onChange={(value: string) => updateAction(screen.list, editing.id, { name: value })}
-                />
-              </div>
-            </Row>
-            <Row label="Action" divider={false}>
-              <Segmented
-                options={(["prompt", "url", "copy"] as ActionKind[]).map((kind) => ({ value: kind, label: KIND_LABELS[kind] }))}
-                selected={editing.kind}
-                pick={(value) => updateAction(screen.list, editing.id, { kind: value as ActionKind })}
+    return page(
+      editing.name.trim() || "Untitled Command",
+      <div class="flex flex-col gap-[20px] px-[12px] pb-[24px]">
+        <Group title="Command">
+          <Row label="Name">
+            <div class="w-[60%]">
+              <TextInput
+                placeholder="Name shown in the bar"
+                value={editing.name}
+                onChange={(value: string) => updateAction(screen.list, editing.id, { name: value })}
               />
-            </Row>
-          </Group>
-          {editing.kind === "copy" ? (
-            <div class="px-[4px] text-[11px] leading-snug text-muted">{KIND_FOOTERS.copy}</div>
-          ) : (
-            <Group title={editing.kind === "url" ? "Link" : "Prompt"} footer={KIND_FOOTERS[editing.kind]}>
-              <div class="px-[8px] py-[6px]">
-                <TextInput
-                  placeholder={editing.kind === "url" ? "https://www.google.com/search?q={text}" : "Rewrite this in a formal tone."}
-                  value={editing.template}
-                  onChange={(value: string) => updateAction(screen.list, editing.id, { template: value })}
-                />
-              </div>
-            </Group>
-          )}
-          <Group title="Order">
-            {index > 0 ? <TextButton label="Move Up" tap={() => moveAction(screen.list, editing.id, -1)} /> : null}
-            {index < list.length - 1 ? (
-              <TextButton label="Move Down" tap={() => moveAction(screen.list, editing.id, 1)} divider={false} />
-            ) : (
-              <div class="flex flex-row items-center min-h-[36px] px-[12px]">
-                <div class="text-[13px] text-muted">Last in the bar</div>
-              </div>
-            )}
-          </Group>
-          <Group>
-            <TextButton
-              label="Delete Command…"
-              tone="danger"
-              center={true}
-              divider={false}
-              tap={() => setConfirm({ kind: "delete", list: screen.list, id: editing.id })}
+            </div>
+          </Row>
+          <Row label="Action" divider={false}>
+            <Segmented
+              options={(["prompt", "url", "copy"] as ActionKind[]).map((kind) => ({ value: kind, label: KIND_LABELS[kind] }))}
+              selected={editing.kind}
+              pick={(value) => updateAction(screen.list, editing.id, { kind: value as ActionKind })}
             />
+          </Row>
+        </Group>
+        {editing.kind === "copy" ? (
+          <div class="px-[4px] text-[11px] leading-snug text-muted">{KIND_FOOTERS.copy}</div>
+        ) : (
+          <Group title={editing.kind === "url" ? "Link" : "Prompt"} footer={KIND_FOOTERS[editing.kind]}>
+            <div class="px-[8px] py-[6px]">
+              <TextInput
+                placeholder={editing.kind === "url" ? "https://www.google.com/search?q={text}" : "Rewrite this in a formal tone."}
+                value={editing.template}
+                onChange={(value: string) => updateAction(screen.list, editing.id, { template: value })}
+              />
+            </div>
           </Group>
-        </div>
-        {modal}
-      </div>
+        )}
+        <Group title="Order">
+          {index > 0 ? <TextButton label="Move Up" tap={() => moveAction(screen.list, editing.id, -1)} /> : null}
+          {index < list.length - 1 ? (
+            <TextButton label="Move Down" tap={() => moveAction(screen.list, editing.id, 1)} divider={false} />
+          ) : (
+            <div class="flex flex-row items-center h-[36px] px-[12px]">
+              <div class="text-[13px] text-muted">Last in the bar</div>
+            </div>
+          )}
+        </Group>
+        <Group>
+          <TextButton
+            label="Delete Command…"
+            tone="danger"
+            center={true}
+            divider={false}
+            tap={() => setConfirm({ kind: "delete", list: screen.list, id: editing.id })}
+          />
+        </Group>
+      </div>,
+      () => navigate(null),
     );
   }
 
+  const languageOptions: Option[] = LANGUAGES.map((item) => ({ value: item.code, label: item.label }));
+  const hotkeyOptions: Option[] = HOTKEYS.map((key) => ({ value: key, label: KEY_LABELS[key] }));
   const languageLabel = (LANGUAGES.find((item) => item.code === settings.language) ?? LANGUAGES[1]).label;
+  const codex = settings.provider === "codex";
 
   const commands = (key: ListKey, footer: string) => {
     const list = settings[key];
@@ -313,14 +394,14 @@ export default function LoupePanel(_props: {}, cx: ViewContext<{}>) {
       <Group title={LIST_TITLES[key]} footer={footer}>
         {list.length === 0 ? (
           <div class="flex flex-col">
-            <div class="flex flex-row items-center min-h-[36px] px-[12px]">
+            <div class="flex flex-row items-center h-[36px] px-[12px]">
               <div class="text-[13px] text-muted">No commands. The bar shows only the question field.</div>
             </div>
             <Divider />
           </div>
         ) : null}
         {list.map((action) => (
-          <Row key={action.id} label={action.name.trim() || "Untitled Command"} tap={() => setScreen({ list: key, id: action.id })}>
+          <Row key={action.id} label={action.name.trim() || "Untitled Command"} tap={() => navigate({ list: key, id: action.id })}>
             <div class="text-[12px] text-muted">{KIND_LABELS[action.kind]}</div>
             <div class="text-[15px] text-muted">›</div>
           </Row>
@@ -331,86 +412,75 @@ export default function LoupePanel(_props: {}, cx: ViewContext<{}>) {
     );
   };
 
-  return (
-    <div class="flex flex-col size-full bg-background text-foreground">
-      <Header title="Loupe Settings" />
-      <div class="flex flex-col flex-1 min-h-0 gap-[20px] px-[12px] pb-[24px] overflow-y-scroll">
-        <Group
-          title="General"
-          footer={
-            settings.provider === "codex"
-              ? "Uses the Codex CLI with your ChatGPT plan. Luna answers fastest; Sol is more capable. Codex shows the answer once it's complete."
-              : "Uses Claude Code with your Claude plan. Haiku answers fastest; Sonnet is more capable."
-          }
-        >
-          <Row label="Assistant">
+  const menuLayer = menu ? (
+    <div class="absolute top-[0px] left-[0px] right-[0px] bottom-[0px]">
+      <div class="absolute top-[0px] left-[0px] right-[0px] bottom-[0px]" onClick={() => closeMenu()} />
+      <DropdownMenu
+        top={rowBottom(GENERAL_ROWS[menu.id]) - 4}
+        shown={menu.shown}
+        options={menu.id === "language" ? languageOptions : hotkeyOptions}
+        selected={menu.id === "language" ? settings.language : settings.hotkey}
+        pick={(value) => {
+          closeMenu();
+          change(menu.id === "language" ? { language: value } : { hotkey: value as Hotkey });
+        }}
+        settle={() => setMenu((current) => (current && !current.shown ? null : current))}
+      />
+    </div>
+  ) : null;
+
+  return page(
+    "Loupe Settings",
+    <div class="relative flex flex-col gap-[20px] px-[12px] pb-[24px]">
+      <Group
+        title="General"
+        footer={
+          codex
+            ? "Uses the Codex CLI with your ChatGPT plan. Luna answers fastest; Sol is more capable. Codex shows the answer once it's complete. Press the circle shortcut twice, then draw around anything on the page."
+            : "Uses Claude Code with your Claude plan. Haiku answers fastest; Sonnet is more capable. Press the circle shortcut twice, then draw around anything on the page."
+        }
+      >
+        <Row label="Assistant">
+          <Segmented
+            options={[
+              { value: "claude", label: "Claude" },
+              { value: "codex", label: "Codex" },
+            ]}
+            selected={settings.provider}
+            pick={(value) => change({ provider: value as Provider })}
+          />
+        </Row>
+        <Row label="Model">
+          {codex ? (
             <Segmented
               options={[
-                { value: "claude", label: "Claude" },
-                { value: "codex", label: "Codex" },
+                { value: "gpt-6-luna", label: "Luna" },
+                { value: "gpt-6.2-sol", label: "Sol" },
               ]}
-              selected={settings.provider}
-              pick={(value) => change({ provider: value as Provider })}
+              selected={settings.codexModel}
+              pick={(value) => change({ codexModel: value as CodexModel })}
             />
-          </Row>
-          <Row label="Answer language">
-            <PopUpButton value={languageLabel} open={menu === "language"} toggle={() => setMenu(menu === "language" ? null : "language")} />
-          </Row>
-          {menu === "language" ? (
-            <MenuList
-              options={LANGUAGES.map((item) => ({ value: item.code, label: item.label }))}
-              selected={settings.language}
-              pick={(value) => {
-                setMenu(null);
-                change({ language: value });
-              }}
+          ) : (
+            <Segmented
+              options={(["haiku", "sonnet"] as Model[]).map((model) => ({ value: model, label: model === "haiku" ? "Haiku" : "Sonnet" }))}
+              selected={settings.model}
+              pick={(value) => change({ model: value as Model })}
             />
-          ) : null}
-          <Row label="Model" divider={false}>
-            {settings.provider === "codex" ? (
-              <Segmented
-                options={[
-                  { value: "gpt-6-luna", label: "Luna" },
-                  { value: "gpt-6.2-sol", label: "Sol" },
-                ]}
-                selected={settings.codexModel}
-                pick={(value) => change({ codexModel: value as CodexModel })}
-              />
-            ) : (
-              <Segmented
-                options={(["haiku", "sonnet"] as Model[]).map((model) => ({ value: model, label: model === "haiku" ? "Haiku" : "Sonnet" }))}
-                selected={settings.model}
-                pick={(value) => change({ model: value as Model })}
-              />
-            )}
-          </Row>
-        </Group>
-        <Group title="Page" footer="Press the shortcut key twice, then draw around anything on the page.">
-          <Row label="Circle shortcut">
-            <PopUpButton
-              value={`${KEY_LABELS[settings.hotkey]} twice`}
-              open={menu === "hotkey"}
-              toggle={() => setMenu(menu === "hotkey" ? null : "hotkey")}
-            />
-          </Row>
-          {menu === "hotkey" ? (
-            <MenuList
-              options={HOTKEYS.map((key) => ({ value: key, label: KEY_LABELS[key] }))}
-              selected={settings.hotkey}
-              pick={(value) => {
-                setMenu(null);
-                change({ hotkey: value as Hotkey });
-              }}
-            />
-          ) : null}
-          <Row label="Show dot on text selection" divider={false} tap={() => change({ selectionBar: !settings.selectionBar })}>
-            <Switch on={settings.selectionBar} />
-          </Row>
-        </Group>
-        {commands("textActions", "Shown when you click the dot next to selected text.")}
-        {commands("areaActions", "Shown after you circle part of the page. The assistant also sees a screenshot of the area.")}
-      </div>
-      {modal}
-    </div>
+          )}
+        </Row>
+        <Row label="Answer language">
+          <PopUpButton value={languageLabel} open={menu?.id === "language"} toggle={() => openMenu("language")} />
+        </Row>
+        <Row label="Circle shortcut">
+          <PopUpButton value={`${KEY_LABELS[settings.hotkey]} twice`} open={menu?.id === "hotkey"} toggle={() => openMenu("hotkey")} />
+        </Row>
+        <Row label="Show dot on text selection" divider={false} tap={() => change({ selectionBar: !settings.selectionBar })}>
+          <Switch on={settings.selectionBar} />
+        </Row>
+      </Group>
+      {commands("textActions", "Shown when you click the dot next to selected text.")}
+      {commands("areaActions", "Shown after you circle part of the page. The assistant also sees a screenshot of the area.")}
+      {menuLayer}
+    </div>,
   );
 }

@@ -190,36 +190,20 @@
     .bar .gear { padding: 4px 5px; color: rgba(250, 250, 250, 0.65); display: grid; place-items: center; }
     .bar .gear svg { width: 13px; height: 13px; }
     .bar .gear:hover { color: #fafafa; }
-    .prefs {
-      position: fixed; display: none; flex-direction: column; gap: 12px; width: 290px; padding: 14px;
-      background: var(--bg); color: var(--fg); border: 1px solid var(--line); border-radius: 14px;
-      box-shadow: 0 18px 50px rgba(0, 0, 0, 0.22), 0 2px 8px rgba(0, 0, 0, 0.1);
-      pointer-events: auto; animation: pop 0.14s ease-out; font-size: 13px;
-      -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px);
+    .overlay.on, .hint.on { animation: fadeIn 0.14s ease-out; }
+    @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+    .bar button, .head button, .foot button { transition: background-color 0.12s ease-out, color 0.12s ease-out, opacity 0.12s ease-out; }
+    .on.leaving { pointer-events: none !important; animation: leave 0.12s ease-in forwards !important; }
+    .dot.on.leaving { animation-name: dotOut !important; }
+    .overlay.on.leaving, .hint.on.leaving { animation-name: fadeOut !important; }
+    @keyframes leave { from { opacity: 1; transform: none; } to { opacity: 0; transform: translateY(3px) scale(0.98); } }
+    @keyframes dotOut { from { opacity: 1; transform: none; } to { opacity: 0; transform: scale(0.4); } }
+    @keyframes fadeOut { from { opacity: 1; } to { opacity: 0; } }
+    @media (prefers-reduced-motion: reduce) {
+      .on, .on.leaving, .dot.on.leaving, .overlay.on.leaving, .hint.on.leaving { animation: none !important; }
+      .on.leaving { opacity: 0 !important; }
+      *, *::after { transition: none !important; }
     }
-    .prefs.on { display: flex; }
-    .prefs .top { display: flex; align-items: center; justify-content: space-between; }
-    .prefs .top b { font-size: 13.5px; }
-    .prefs label { display: flex; flex-direction: column; gap: 6px; color: var(--muted); font-size: 12px; }
-    .prefs select {
-      font: 13px/1.3 -apple-system, system-ui, sans-serif; color: var(--fg); background: var(--soft);
-      border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; outline: none;
-    }
-    .prefs .seg { display: flex; gap: 4px; padding: 3px; background: var(--soft); border-radius: 9px; }
-    .prefs .seg button {
-      all: unset; flex: 1; text-align: center; cursor: pointer; padding: 5px 6px; border-radius: 7px;
-      font: 500 12.5px/1.3 -apple-system, system-ui, sans-serif; color: var(--muted);
-    }
-    .prefs .seg button.on { background: var(--bg); color: var(--fg); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12); }
-    .prefs .row { display: flex; align-items: center; justify-content: space-between; gap: 10px; color: var(--fg); }
-    .switch { all: unset; cursor: pointer; width: 34px; height: 20px; border-radius: 999px; background: var(--line); position: relative; flex: none; }
-    .switch::after {
-      content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%;
-      background: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25); transition: left 0.14s;
-    }
-    .switch.on { background: var(--accent); }
-    .switch.on::after { left: 16px; }
-    .prefs .note { color: var(--muted); font-size: 11.5px; }
   `;
 
   const svgIcon = (body) =>
@@ -260,8 +244,7 @@
       ui.bar = el("div", "bar");
       ui.card = el("div", "card");
       ui.dot = el("button", "dot");
-      ui.prefs = el("div", "prefs");
-      root.append(ui.svg, ui.overlay, ui.hint, ui.bar, ui.card, ui.dot, ui.prefs);
+      root.append(ui.svg, ui.overlay, ui.hint, ui.bar, ui.card, ui.dot);
       ui.dot.addEventListener("mousedown", (event) => event.preventDefault());
       ui.dot.addEventListener("click", expandDot);
       wireOverlay();
@@ -282,8 +265,32 @@
     ui.path.classList.remove("done");
   }
 
+  const LEAVE_MS = 130;
+  const leaveTimers = new WeakMap();
+
+  function reveal(node) {
+    clearTimeout(leaveTimers.get(node));
+    leaveTimers.delete(node);
+    node.classList.remove("leaving");
+    node.classList.add("on");
+  }
+
+  function conceal(node) {
+    if (!node || !node.classList.contains("on") || node.classList.contains("leaving")) return;
+    node.classList.add("leaving");
+    leaveTimers.set(
+      node,
+      setTimeout(() => {
+        leaveTimers.delete(node);
+        node.classList.remove("on", "leaving");
+      }, LEAVE_MS),
+    );
+  }
+
+  const shown = (node) => Boolean(node) && node.classList.contains("on") && !node.classList.contains("leaving");
+
   function hideBar() {
-    if (ui.bar) ui.bar.classList.remove("on");
+    conceal(ui.bar);
   }
 
   function stopAsk() {
@@ -300,18 +307,17 @@
     state = "idle";
     points = [];
     if (!ui.root) return;
-    ui.overlay.classList.remove("on");
-    ui.hint.classList.remove("on");
+    conceal(ui.overlay);
+    conceal(ui.hint);
     hideTrace();
     hideBar();
-    ui.card.classList.remove("on");
-    ui.dot.classList.remove("on");
-    ui.prefs.classList.remove("on");
+    conceal(ui.card);
+    conceal(ui.dot);
   }
 
   function expandDot() {
     if (state !== "seldot" || !target) return;
-    ui.dot.classList.remove("on");
+    conceal(ui.dot);
     state = "selbar";
     showBar(target.anchor, "selection");
   }
@@ -325,7 +331,7 @@
     ui.dot.style.left = `${Math.round(x)}px`;
     ui.dot.style.top = `${Math.round(y)}px`;
     ui.dot.title = t().actions;
-    ui.dot.classList.add("on");
+    reveal(ui.dot);
   }
 
   function openSettings() {
@@ -338,8 +344,8 @@
     state = "drawing";
     window.getSelection()?.removeAllRanges();
     ui.hint.textContent = t().hint;
-    ui.hint.classList.add("on");
-    ui.overlay.classList.add("on");
+    reveal(ui.hint);
+    reveal(ui.overlay);
   }
 
   function pathData(list, closed) {
@@ -357,7 +363,7 @@
       drawing = true;
       points = [[event.clientX, event.clientY]];
       ui.overlay.setPointerCapture(event.pointerId);
-      ui.hint.classList.remove("on");
+      conceal(ui.hint);
     });
     ui.overlay.addEventListener("pointermove", (event) => {
       if (!drawing || !event.isTrusted) return;
@@ -716,7 +722,7 @@
       openSettings();
     });
     ui.bar.append(gear);
-    ui.bar.classList.add("on");
+    reveal(ui.bar);
     place(ui.bar, anchor, mode === "selection");
     if (mode === "area") setTimeout(() => input.focus({ preventScroll: true }), 30);
   }
@@ -979,7 +985,7 @@
     hideBar();
     state = "answer";
     if (current.mode === "area") {
-      ui.overlay.classList.remove("on");
+      conceal(ui.overlay);
       hideTrace();
     }
     if (current.mode === "selection") window.getSelection()?.removeAllRanges();
@@ -996,9 +1002,9 @@
       history,
     };
     const mine = ask;
-    if (!followUp || !ui.parts || !ui.card.classList.contains("on")) {
+    if (!followUp || !ui.parts || !shown(ui.card)) {
       buildCard(current);
-      ui.card.classList.add("on");
+      reveal(ui.card);
       sizeCard(current.anchor);
     }
     render();
@@ -1056,12 +1062,10 @@
   window.addEventListener(
     "keydown",
     (event) => {
-      const prefsOpen = Boolean(ui.prefs && ui.prefs.classList.contains("on"));
-      if (event.key === "Escape" && (state !== "idle" || prefsOpen)) {
+      if (event.key === "Escape" && state !== "idle") {
         event.preventDefault();
         event.stopPropagation();
-        if (prefsOpen) ui.prefs.classList.remove("on");
-        else dismiss();
+        dismiss();
         return;
       }
       if (!event.isTrusted || event.key !== settings.hotkey || event.repeat) {
@@ -1096,7 +1100,6 @@
     (event) => {
       lastTap = 0;
       if (inside(event)) return;
-      if (ui.prefs) ui.prefs.classList.remove("on");
       if (state === "selbar" || state === "seldot" || state === "answer") dismiss();
     },
     true,
