@@ -427,6 +427,17 @@
     };
   }
 
+  function hidden(element) {
+    const style = getComputedStyle(element);
+    if (style.visibility === "hidden" || style.visibility === "collapse") return true;
+    if (parseFloat(style.fontSize) < 2) return true;
+    if (style.color === "transparent" || /rgba\([^)]*,\s*0\)$/.test(style.color)) return true;
+    for (let node = element; node && node !== document.body; node = node.parentElement) {
+      if (parseFloat(getComputedStyle(node).opacity) < 0.05) return true;
+    }
+    return false;
+  }
+
   function readArea(poly, box) {
     const within = (r) => inPolygon(r.left + r.width / 2, r.top + r.height / 2, poly);
     const range = document.createRange();
@@ -444,6 +455,7 @@
         let verdict = NodeFilter.FILTER_ACCEPT;
         if (parent.closest("script, style, noscript, template, textarea, ardia-loupe")) verdict = NodeFilter.FILTER_REJECT;
         else if (!overlaps(parent.getBoundingClientRect(), box)) verdict = NodeFilter.FILTER_REJECT;
+        else if (hidden(parent)) verdict = NodeFilter.FILTER_REJECT;
         visibleCache.set(parent, verdict);
         return verdict;
       },

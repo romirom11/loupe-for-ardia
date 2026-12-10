@@ -131,7 +131,7 @@ async function startClaude(current: Settings, request: Ask, shot: Shot | null): 
 
 async function startCodex(current: Settings, request: Ask, shot: Shot | null): Promise<{ id: number; input: string }> {
   const dir = storagePath();
-  const args = codexArgs(current, dir);
+  const args = codexArgs(current, request, dir);
   const input = codexPrompt(current, request);
   if (!shot) {
     const started = await spawn("/usr/bin/env", [...args, "--", "-"], { cwd: dir });

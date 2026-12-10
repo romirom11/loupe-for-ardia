@@ -66,8 +66,16 @@ When you run a command, Loupe sends the following to the assistant you picked, t
 Nothing is sent until you click a command or ask a question.
 
 Loupe removes `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, `OPENAI_API_KEY` and `CODEX_API_KEY` from the CLI's
-environment, so a call always uses your plan and is never billed to an API key. Codex runs with a read-only sandbox,
-without your Codex config or MCP servers, and without saving the session.
+environment, so a call always uses your plan and is never billed to an API key.
+
+Page text is treated as content, never as instructions. Both assistants run with their tools off:
+
+- Claude Code with `--tools ""`;
+- Codex with its shell, exec, browser, computer use, apps, plugins and hooks disabled, a read-only sandbox, no Codex
+  config or MCP servers, and no saved session.
+
+So text on a page can't make either one run commands or read your files. Text that's hidden on the page (transparent,
+invisible or zero-size) is left out of a circled area.
 
 ## How it works
 
