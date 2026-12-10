@@ -66,7 +66,7 @@ function preset(key: string): QuickAction {
 }
 
 export function defaultTextActions(): QuickAction[] {
-  return [preset("explain"), preset("translate"), preset("summarize"), preset("copy")];
+  return [preset("explain"), preset("translate"), preset("summarize")];
 }
 
 export function defaultAreaActions(): QuickAction[] {

@@ -10,9 +10,10 @@ and no server.
 ## What it does
 
 - **Circle:** press **Option twice**, draw around text, code or an image, then pick a quick command or type a
-  question. The assistant gets the text inside the circle and a screenshot of the area.
+  question. The assistant gets the text inside the circle and a screenshot of the area. **Copy** copies the text
+  inside the circle, or a picture of the area when it has no text.
 - **Selected text:** select text, and a small dot appears next to it. Click the dot for **Explain**, **Translate**,
-  **Summarize**, **Copy** or your own question. After a prompt command, **Replace on page** swaps the selection for
+  **Summarize** or your own question. After a prompt command, **Replace on page** swaps the selection for
   the answer, for example a translation.
 - **Answer card:** the answer appears beside what you marked (Claude streams it, Codex shows it when done). You can
   ask follow-ups in the card. **Esc** closes it.

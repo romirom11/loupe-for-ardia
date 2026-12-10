@@ -46,7 +46,6 @@
     textActions: [
       { id: "explain", name: "Explain", kind: "prompt", icon: "lightbulb", template: "Briefly explain what this means and why it matters on this page." },
       { id: "translate", name: "Translate", kind: "prompt", icon: "languages", template: "Translate into {language} naturally, with the page's context. Output only the translation." },
-      { id: "copy", name: "Copy", kind: "copy", icon: "copy", template: "" },
     ],
     areaActions: [
       { id: "explain", name: "Explain", kind: "prompt", icon: "lightbulb", template: "Briefly explain what this means and why it matters on this page." },
