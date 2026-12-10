@@ -1,0 +1,97 @@
+# Loupe for Ardia
+
+Loupe is a plugin for the [Ardia](https://github.com/ardia-browser/ardia) browser. Circle anything on a page, or
+select text, and ask Claude or Codex about it, right where you are reading. It's in the spirit of Lasso in the Aside
+browser.
+
+It runs on your own Claude or ChatGPT plan through the Claude Code or Codex CLI you already use. There's no API key
+and no server.
+
+## What it does
+
+- **Circle:** press **Option twice**, draw around text, code or an image, then pick a quick command or type a
+  question. The assistant gets the text inside the circle and a screenshot of the area.
+- **Selected text:** select text, and a small dot appears next to it. Click the dot for **Explain**, **Translate**,
+  **Summarize**, **Copy** or your own question. After a prompt command, **Replace on page** swaps the selection for
+  the answer, for example a translation.
+- **Answer card:** the answer appears beside what you marked (Claude streams it, Codex shows it when done). You can
+  ask follow-ups in the card. **Esc** closes it.
+- **Quick commands you define:** each one is a **Prompt** (`{text}` is the selection, `{language}` your answer
+  language), a **Link** (`https://www.google.com/search?q={text}`) or **Copy**. There are separate lists for
+  selected text and for circled areas.
+- **Settings sidebar:** opens from the gear in the bar or the card, or with the **Loupe: Settings** command. It
+  holds:
+  - the assistant (Claude or Codex) and its model: Haiku or Sonnet, Luna or Sol;
+  - the answer language;
+  - the circle shortcut (Option, Shift, Control or Command, pressed twice);
+  - the selection dot;
+  - your quick commands.
+
+## Requirements
+
+- Ardia with Plugins v3: 0.2.51-nightly.5 or later.
+- At least one of:
+  - [Claude Code](https://claude.com/claude-code), signed in with your Claude plan (run `claude` once in a
+    terminal);
+  - the [Codex CLI](https://developers.openai.com/codex), signed in with ChatGPT (`codex login`).
+
+## Install
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/romirom11/loupe-for-ardia/main/install.sh | sh
+```
+
+Or clone it yourself. The folder must be named `loupe`:
+
+```sh
+git clone https://github.com/romirom11/loupe-for-ardia.git ~/.config/ardia/plugins/loupe
+```
+
+Then in Ardia:
+
+1. Open **Settings › Plugins › Plugin Access**.
+2. On the **Loupe** card, turn on **Enabled**, **Subprocesses** and **Page Scripts and Styles**.
+
+To update, run the install command again, or `git pull` in `~/.config/ardia/plugins/loupe`. Ardia reloads the plugin
+by itself.
+
+## Privacy
+
+When you run a command, Loupe sends the following to the assistant you picked, through its CLI:
+
+- the text you marked, plus a little of the surrounding paragraph;
+- for a circled area, a screenshot of the area;
+- the page's title and URL.
+
+Nothing is sent until you click a command or ask a question.
+
+Loupe removes `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, `OPENAI_API_KEY` and `CODEX_API_KEY` from the CLI's
+environment, so a call always uses your plan and is never billed to an API key. Codex runs with a read-only sandbox,
+without your Codex config or MCP servers, and without saving the session.
+
+## How it works
+
+- `page/loupe.js` runs as an isolated-world page script. It:
+  - draws the circle and reads the text inside it;
+  - shows the bar, the dot and the answer card in a closed shadow root;
+  - talks to the plugin over Ardia's private plugin bridge.
+- `src/main.ts` takes the screenshot of the circled area (`tabs.screenshot`, active tab only), then runs
+  `claude -p` or `codex exec`. It streams the answer back and stops a run you cancel.
+- `src/prompt.ts` holds the prompts and settings, `src/panel.tsx` the settings sidebar, and `src/dock.ts` opens and
+  closes it.
+
+## Limitations
+
+- Page scripts aren't allowed on `ardia:` and `chrome:` pages, so Loupe doesn't work there.
+- Plugins v3 is new in Ardia, and its APIs may still change.
+- Codex model names come from the current Codex catalog (`codex debug models`) and may need updating later.
+
+## Development
+
+Edit the files in `~/.config/ardia/plugins/loupe`. Ardia hot-reloads the plugin on save. If you change
+`capabilities` in `plugin.json`, Ardia asks you to approve the plugin again. The Plugin Inspector (⌥⇧⌘P) shows its
+processes and console.
+
+## License
+
+[MIT](LICENSE)

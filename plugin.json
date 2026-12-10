@@ -1,0 +1,46 @@
+{
+  "manifest": 3,
+  "id": "loupe",
+  "name": "Loupe",
+  "version": "0.2.0",
+  "description": "Press Option twice and circle anything on a page, or select text, to explain, translate, summarize or ask Claude or Codex about it. Runs through Claude Code or the Codex CLI on your own plan.",
+  "main": "src/main.ts",
+  "capabilities": {
+    "process": [
+      "claude",
+      "codex"
+    ],
+    "storage": true,
+    "chrome": true,
+    "tabs": true,
+    "browser": true,
+    "cdp": true,
+    "scripts": true
+  },
+  "contributes": {
+    "commands": [
+      {
+        "id": "loupe.start",
+        "title": "Loupe: Circle Part of the Page"
+      },
+      {
+        "id": "loupe.settings",
+        "title": "Loupe: Settings"
+      }
+    ],
+    "scripts": [
+      {
+        "id": "loupe",
+        "matches": [
+          "https://*/*",
+          "http://*/*"
+        ],
+        "js": [
+          "page/loupe.js"
+        ],
+        "runAt": "document_idle",
+        "world": "ISOLATED"
+      }
+    ]
+  }
+}
