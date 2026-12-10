@@ -154,6 +154,11 @@ export function systemPrompt(settings: Settings, ask: Ask): string {
     "- Don't repeat the marked content back and don't describe what it is not.",
     "- If the marked area is empty or unreadable, say so in one sentence.",
   ];
+  if (/\]\(L\d+\)/.test(ask.text ?? "")) {
+    lines.push(
+      "- The marked text writes its links as [words](L1), [words](L2) and so on. When you translate, rewrite or edit the marked text, keep every marker in your output around the words that carry the same meaning, with the same L number. In any other answer, drop the markers and write the words plainly.",
+    );
+  }
   if (settings.language === "uk") {
     lines.push(
       "- Write natural, modern Ukrainian: no russisms, no calques from Russian or English, correct Ukrainian terminology and punctuation.",

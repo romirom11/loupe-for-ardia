@@ -158,6 +158,7 @@
     .body pre code { background: none; padding: 0; white-space: pre; }
     .body .error { color: #e5484d; }
     .body .muted { color: var(--muted); }
+    .body .ref { color: var(--accent); }
     .dots { display: inline-flex; gap: 4px; padding: 4px 0; }
     .dots i { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); opacity: 0.35; animation: blink 1s infinite; }
     .dots i:nth-child(2) { animation-delay: 0.15s; }
@@ -612,6 +613,96 @@
     showBar(anchor, "area");
   }
 
+  const LINK_MARK = /\[([^\[\]]+)\]\(L(\d+)\)/g;
+  const LINK_BLOCK = /^(P|DIV|LI|UL|OL|DL|DT|DD|H[1-6]|TR|TABLE|BLOCKQUOTE|PRE|SECTION|ARTICLE|HEADER|FOOTER|FIGURE|FIGCAPTION)$/;
+  const unlink = (source) => source.replace(LINK_MARK, "$1");
+
+  function linkedSelection(range) {
+    const common = range.commonAncestorContainer;
+    const root = common.nodeType === 1 ? common : common.parentElement;
+    if (!root || !root.querySelector("a[href]")) return null;
+    const links = [];
+    let out = "";
+    const piece = (node) => {
+      const value = node.nodeValue || "";
+      const end = node === range.endContainer ? range.endOffset : value.length;
+      const start = node === range.startContainer ? range.startOffset : 0;
+      return value.slice(start, end).replace(/\s+/g, " ");
+    };
+    const visit = (node, inLink) => {
+      if (!range.intersectsNode(node)) return;
+      if (node.nodeType === 3) {
+        out += piece(node);
+        return;
+      }
+      if (node.nodeType !== 1 || /^(SCRIPT|STYLE|NOSCRIPT|TEMPLATE)$/.test(node.tagName)) return;
+      if (node.checkVisibility && !node.checkVisibility()) return;
+      if (node.tagName === "BR") {
+        out += "\n";
+        return;
+      }
+      const block = LINK_BLOCK.test(node.tagName);
+      if (block && out && !out.endsWith("\n")) out += "\n";
+      if (node.tagName === "A" && !inLink && node.hasAttribute("href")) {
+        const before = out.length;
+        for (const child of node.childNodes) visit(child, true);
+        const label = out.slice(before).replace(/\s+/g, " ").trim();
+        if (label && !/[[\]]/.test(label)) {
+          links.push(node);
+          const lead = /^\s/.test(out.slice(before)) ? " " : "";
+          const tail = /\s$/.test(out.slice(before)) ? " " : "";
+          out = `${out.slice(0, before)}${lead}[${label}](L${links.length})${tail}`;
+        }
+      } else {
+        for (const child of node.childNodes) visit(child, inLink);
+      }
+      if (block && !out.endsWith("\n")) out += "\n";
+    };
+    for (const child of root.childNodes) visit(child, false);
+    if (links.length === 0) return null;
+    const text = out
+      .replace(/ *\n */g, "\n")
+      .replace(/ {2,}/g, " ")
+      .replace(/\n{3,}/g, "\n\n")
+      .trim();
+    return text ? { text, links } : null;
+  }
+
+  function tighten(range) {
+    const common = range.commonAncestorContainer;
+    if (common.nodeType === 3) return;
+    const walker = document.createTreeWalker(common, NodeFilter.SHOW_TEXT, {
+      acceptNode: (node) =>
+        range.intersectsNode(node) && /\S/.test(node.nodeValue || "") ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT,
+    });
+    const first = walker.nextNode();
+    if (!first) return;
+    let last = first;
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) last = node;
+    if (range.startContainer !== first) range.setStart(first, 0);
+    if (range.endContainer !== last) range.setEnd(last, last.nodeValue.length);
+  }
+
+  function linkedFragment(source, links) {
+    const fragment = document.createDocumentFragment();
+    let last = 0;
+    for (const match of source.matchAll(LINK_MARK)) {
+      if (match.index > last) fragment.append(source.slice(last, match.index));
+      const original = links[Number(match[2]) - 1];
+      if (original) {
+        const link = original.cloneNode(false);
+        link.removeAttribute("id");
+        link.textContent = match[1];
+        fragment.append(link);
+      } else {
+        fragment.append(match[1]);
+      }
+      last = match.index + match[0].length;
+    }
+    if (last < source.length) fragment.append(source.slice(last));
+    return fragment;
+  }
+
   function selectionTarget() {
     if (!settings.selectionBar) return null;
     const selection = window.getSelection();
@@ -635,8 +726,10 @@
         context = full.slice(start, start + 2400);
       }
     }
+    const linked = code ? null : linkedSelection(range);
     return {
       mode: "selection",
+      linked,
       text: code ? "" : text,
       code,
       visual: false,
@@ -792,6 +885,7 @@
 
   function inline(text) {
     return escapeHtml(text)
+      .replace(LINK_MARK, '<span class="ref">$1</span>')
       .replace(/`([^`]+)`/g, "<code>$1</code>")
       .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
       .replace(/(^|[\s(])\*([^*\s][^*]*)\*(?=[\s).,!?:;]|$)/g, "$1<em>$2</em>")
@@ -888,7 +982,7 @@
     close.addEventListener("click", () => dismiss());
     copy.addEventListener("click", () => {
       if (!ask || !ask.text) return;
-      navigator.clipboard.writeText(ask.text).then(() => {
+      navigator.clipboard.writeText(unlink(ask.text)).then(() => {
         copy.innerHTML = ICON_DONE;
         setTimeout(() => (copy.innerHTML = ICON_COPY), 900);
       }, () => {});
@@ -903,12 +997,14 @@
       if (!ask || !ask.text || !current.range) return;
       try {
         const range = current.range;
+        tighten(range);
         range.deleteContents();
         const plain = ask.text
           .trim()
           .replace(/\*\*([^*]+)\*\*/g, "$1")
           .replace(/`([^`]+)`/g, "$1");
-        range.insertNode(document.createTextNode(plain));
+        const links = current.linked ? current.linked.links : [];
+        range.insertNode(links.length ? linkedFragment(plain, links) : document.createTextNode(unlink(plain)));
         replace.textContent = s.replaced;
         replace.disabled = true;
         window.getSelection()?.removeAllRanges();
@@ -1042,7 +1138,7 @@
       instruction: ask.instruction,
       question: ask.question,
       mode: current.mode,
-      text: current.text,
+      text: current.linked ? current.linked.text : current.text,
       code: current.code,
       context: current.context,
       shot: shot || undefined,
