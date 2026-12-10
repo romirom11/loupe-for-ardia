@@ -827,7 +827,8 @@
       if (action.kind === "url" && !hasText) continue;
       if (action.kind === "copy" && !hasText && mode !== "area") continue;
       const node = button(action.name, (current) => perform(action, current, mode));
-      const svg = settings.barStyle !== "names" && action.icon ? iconSvg(action.icon) : "";
+      const svg =
+        settings.barStyle === "names" ? "" : iconSvg(action.icon) || (settings.barStyle === "icons" ? iconSvg("sparkles") : "");
       if (svg && settings.barStyle === "icons") {
         node.classList.add("glyph");
         node.innerHTML = svg;

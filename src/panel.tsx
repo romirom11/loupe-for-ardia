@@ -399,7 +399,9 @@ export default function LoupePanel(_props: {}, cx: ViewContext<{}>) {
           footer={
             settings.barStyle === "names"
               ? "The bar shows names right now. Pick Icons or Both under Command bar in Loupe Settings to see icons."
-              : "Shown in the bar. Hover over an icon to see the command's name."
+              : settings.barStyle === "icons"
+                ? "Shown in the bar. Hover over an icon to see the command's name. Without one, the bar shows sparkles."
+                : "Shown in the bar next to the command's name."
           }
         >
           <IconPicker selected={editing.icon} pick={(id) => updateAction(screen.list, editing.id, { icon: id })} />
