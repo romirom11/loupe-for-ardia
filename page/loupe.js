@@ -193,6 +193,8 @@
     .overlay.on, .hint.on { animation: fadeIn 0.14s ease-out; }
     @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
     .bar button, .head button, .foot button { transition: background-color 0.12s ease-out, color 0.12s ease-out, opacity 0.12s ease-out; }
+    .dot, .bar { transition: opacity 0.12s ease-out; }
+    .dot.away, .bar.away { opacity: 0 !important; pointer-events: none !important; }
     .on.leaving { pointer-events: none !important; animation: leave 0.12s ease-in forwards !important; }
     .dot.on.leaving { animation-name: dotOut !important; }
     .overlay.on.leaving, .hint.on.leaving { animation-name: fadeOut !important; }
@@ -282,7 +284,7 @@
       node,
       setTimeout(() => {
         leaveTimers.delete(node);
-        node.classList.remove("on", "leaving");
+        node.classList.remove("on", "leaving", "away");
       }, LEAVE_MS),
     );
   }
@@ -322,18 +324,38 @@
     showBar(target.anchor, "selection");
   }
 
-  function showDot(current) {
-    mount();
+  function placeDot(current) {
     const rects = current.rects.filter((r) => r.height > 0);
     const top = rects.length ? Math.min(...rects.map((r) => r.top)) : current.anchor.top;
     const firstLine = rects.filter((r) => r.top - top < 4);
     const left = firstLine.length ? Math.min(...firstLine.map((r) => r.left)) : current.anchor.left;
+    const away = top < 4 || top > window.innerHeight - 4 || left > window.innerWidth || left < -8;
     const x = Math.max(14, Math.min(window.innerWidth - 14, left - 6));
     const y = Math.max(14, Math.min(window.innerHeight - 14, top - 6));
     ui.dot.style.left = `${Math.round(x)}px`;
     ui.dot.style.top = `${Math.round(y)}px`;
+    ui.dot.classList.toggle("away", away);
+  }
+
+  function showDot(current) {
+    mount();
+    placeDot(current);
     ui.dot.title = t().actions;
     reveal(ui.dot);
+  }
+
+  function followSelection() {
+    if ((state !== "seldot" && state !== "selbar") || !target || !target.range || !ui.root) return;
+    const box = target.range.getBoundingClientRect();
+    target.rects = [...target.range.getClientRects()].filter((r) => r.width > 0);
+    target.anchor = { left: box.left, top: box.top, right: box.right, bottom: box.bottom };
+    if (state === "seldot") {
+      placeDot(target);
+      return;
+    }
+    const away = box.bottom < 0 || box.top > window.innerHeight;
+    ui.bar.classList.toggle("away", away);
+    if (!away) place(ui.bar, target.anchor, true);
   }
 
   function openSettings() {
@@ -724,6 +746,7 @@
       openSettings();
     });
     ui.bar.append(gear);
+    ui.bar.classList.remove("away");
     reveal(ui.bar);
     place(ui.bar, anchor, mode === "selection");
     if (mode === "area") setTimeout(() => input.focus({ preventScroll: true }), 30);
@@ -1127,11 +1150,14 @@
     true,
   );
 
-  window.addEventListener(
-    "scroll",
-    () => {
-      if (state === "selbar" || state === "seldot") dismiss();
-    },
-    true,
-  );
+  let followFrame = 0;
+  const scheduleFollow = () => {
+    if ((state !== "selbar" && state !== "seldot") || followFrame) return;
+    followFrame = requestAnimationFrame(() => {
+      followFrame = 0;
+      followSelection();
+    });
+  };
+  window.addEventListener("scroll", scheduleFollow, true);
+  window.addEventListener("resize", scheduleFollow);
 })();
