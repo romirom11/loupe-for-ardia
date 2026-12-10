@@ -628,15 +628,21 @@
     showBar(anchor, "area");
   }
 
-  const LINK_MARK = /\[([^\[\]]+)\]\(L(\d+)\)/g;
-  const LINK_BLOCK = /^(P|DIV|LI|UL|OL|DL|DT|DD|H[1-6]|TR|TABLE|BLOCKQUOTE|PRE|SECTION|ARTICLE|HEADER|FOOTER|FIGURE|FIGCAPTION)$/;
-  const unlink = (source) => source.replace(LINK_MARK, "$1");
+  const MARK_TAG = /<\/?t(\d+)>/g;
+  const INNER_MARK = /&lt;t(\d+)&gt;((?:(?!&lt;\/?t\d+&gt;)[\s\S])*)&lt;\/t\1&gt;/g;
+  const MARK_BLOCK = /^(P|DIV|LI|UL|OL|DL|DT|DD|H[1-6]|TR|TABLE|BLOCKQUOTE|PRE|SECTION|ARTICLE|HEADER|FOOTER|FIGURE|FIGCAPTION)$/;
+  const MARK_INLINE = /^(B|STRONG|I|EM|U|S|DEL|INS|MARK|CODE|KBD|SAMP|VAR|SUB|SUP|SMALL|CITE|Q|ABBR|DFN)$/;
+  const MARK_SELECTOR = "a[href], b, strong, i, em, u, s, del, ins, mark, code, kbd, samp, var, sub, sup, small, cite, q, abbr, dfn";
 
-  function linkedSelection(range) {
+  const unmark = (source) => source.replace(MARK_TAG, "");
+
+  const markable = (node) => MARK_INLINE.test(node.tagName) || (node.tagName === "A" && node.hasAttribute("href"));
+
+  function markedSelection(range) {
     const common = range.commonAncestorContainer;
     const root = common.nodeType === 1 ? common : common.parentElement;
-    if (!root || !root.querySelector("a[href]")) return null;
-    const links = [];
+    if (!root || !root.querySelector(MARK_SELECTOR)) return null;
+    const nodes = [];
     let out = "";
     const piece = (node) => {
       const value = node.nodeValue || "";
@@ -644,7 +650,7 @@
       const start = node === range.startContainer ? range.startOffset : 0;
       return value.slice(start, end).replace(/\s+/g, " ");
     };
-    const visit = (node, inLink) => {
+    const visit = (node) => {
       if (!range.intersectsNode(node)) return;
       if (node.nodeType === 3) {
         out += piece(node);
@@ -656,31 +662,30 @@
         out += "\n";
         return;
       }
-      const block = LINK_BLOCK.test(node.tagName);
+      const block = MARK_BLOCK.test(node.tagName);
       if (block && out && !out.endsWith("\n")) out += "\n";
-      if (node.tagName === "A" && !inLink && node.hasAttribute("href")) {
-        const before = out.length;
-        for (const child of node.childNodes) visit(child, true);
-        const label = out.slice(before).replace(/\s+/g, " ").trim();
-        if (label && !/[[\]]/.test(label)) {
-          links.push(node);
-          const lead = /^\s/.test(out.slice(before)) ? " " : "";
-          const tail = /\s$/.test(out.slice(before)) ? " " : "";
-          out = `${out.slice(0, before)}${lead}[${label}](L${links.length})${tail}`;
+      const before = out.length;
+      for (const child of node.childNodes) visit(child);
+      if (markable(node)) {
+        const inner = out.slice(before);
+        const label = inner.replace(/\s+/g, " ").trim();
+        if (label && !inner.includes("\n")) {
+          nodes.push(node);
+          const lead = /^\s/.test(inner) ? " " : "";
+          const tail = /\s$/.test(inner) ? " " : "";
+          out = `${out.slice(0, before)}${lead}<t${nodes.length}>${label}</t${nodes.length}>${tail}`;
         }
-      } else {
-        for (const child of node.childNodes) visit(child, inLink);
       }
       if (block && !out.endsWith("\n")) out += "\n";
     };
-    for (const child of root.childNodes) visit(child, false);
-    if (links.length === 0) return null;
+    for (const child of root.childNodes) visit(child);
+    if (nodes.length === 0) return null;
     const text = out
       .replace(/ *\n */g, "\n")
       .replace(/ {2,}/g, " ")
       .replace(/\n{3,}/g, "\n\n")
       .trim();
-    return text ? { text, links } : null;
+    return text ? { text, nodes } : null;
   }
 
   function tighten(range) {
@@ -698,25 +703,88 @@
     if (range.endContainer !== last) range.setEnd(last, last.nodeValue.length);
   }
 
-  function linkedFragment(source, links) {
-    const fragment = document.createDocumentFragment();
+  function markedFragment(source, nodes) {
+    const root = { index: 0, children: [] };
+    const stack = [root];
     let last = 0;
-    for (const match of source.matchAll(LINK_MARK)) {
-      if (match.index > last) fragment.append(source.slice(last, match.index));
-      const original = links[Number(match[2]) - 1];
-      if (original) {
-        const link = original.cloneNode(false);
-        link.removeAttribute("id");
-        link.textContent = match[1];
-        fragment.append(link);
-      } else {
-        fragment.append(match[1]);
-      }
+    for (const match of source.matchAll(MARK_TAG)) {
+      if (match.index > last) stack[stack.length - 1].children.push(source.slice(last, match.index));
       last = match.index + match[0].length;
+      const index = Number(match[1]);
+      if (!match[0].startsWith("</")) {
+        stack.push({ index, children: [] });
+        continue;
+      }
+      const at = stack.map((frame) => frame.index).lastIndexOf(index);
+      if (at <= 0) continue;
+      while (stack.length > at + 1) {
+        const open = stack.pop();
+        stack[stack.length - 1].children.push(...open.children);
+      }
+      const frame = stack.pop();
+      stack[stack.length - 1].children.push({ node: nodes[index - 1], children: frame.children });
     }
-    if (last < source.length) fragment.append(source.slice(last));
+    if (last < source.length) stack[stack.length - 1].children.push(source.slice(last));
+    while (stack.length > 1) {
+      const open = stack.pop();
+      stack[stack.length - 1].children.push(...open.children);
+    }
+    const build = (children, into) => {
+      for (const child of children) {
+        if (typeof child === "string") {
+          into.append(child);
+        } else if (child.node) {
+          const copy = child.node.cloneNode(false);
+          copy.removeAttribute("id");
+          build(child.children, copy);
+          into.append(copy);
+        } else {
+          build(child.children, into);
+        }
+      }
+    };
+    const fragment = document.createDocumentFragment();
+    build(root.children, fragment);
     return fragment;
   }
+
+
+  const MARK_TAGS = {
+    A: ['<span class="ref">', "</span>"],
+    B: ["<strong>", "</strong>"],
+    STRONG: ["<strong>", "</strong>"],
+    I: ["<em>", "</em>"],
+    EM: ["<em>", "</em>"],
+    CITE: ["<em>", "</em>"],
+    DFN: ["<em>", "</em>"],
+    VAR: ["<em>", "</em>"],
+    CODE: ["<code>", "</code>"],
+    KBD: ["<code>", "</code>"],
+    SAMP: ["<code>", "</code>"],
+    U: ["<u>", "</u>"],
+    INS: ["<u>", "</u>"],
+    S: ["<s>", "</s>"],
+    DEL: ["<s>", "</s>"],
+    MARK: ["<mark>", "</mark>"],
+    SUB: ["<sub>", "</sub>"],
+    SUP: ["<sup>", "</sup>"],
+  };
+
+  function renderMarks(html) {
+    const nodes = target && target.marked ? target.marked.nodes : [];
+    let current = html;
+    for (let pass = 0; pass < 8; pass++) {
+      const next = current.replace(INNER_MARK, (_, index, words) => {
+        const node = nodes[Number(index) - 1];
+        const tags = node ? MARK_TAGS[node.tagName] : null;
+        return tags ? `${tags[0]}${words}${tags[1]}` : words;
+      });
+      if (next === current) break;
+      current = next;
+    }
+    return current.replace(/&lt;\/?t\d+&gt;/g, "");
+  }
+
 
   function selectionTarget() {
     if (!settings.selectionBar) return null;
@@ -741,10 +809,10 @@
         context = full.slice(start, start + 2400);
       }
     }
-    const linked = code ? null : linkedSelection(range);
+    const marked = code ? null : markedSelection(range);
     return {
       mode: "selection",
-      linked,
+      marked,
       text: code ? "" : text,
       code,
       visual: false,
@@ -913,8 +981,7 @@
     text.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 
   function inline(text) {
-    return escapeHtml(text)
-      .replace(LINK_MARK, '<span class="ref">$1</span>')
+    return renderMarks(escapeHtml(text))
       .replace(/`([^`]+)`/g, "<code>$1</code>")
       .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
       .replace(/(^|[\s(])\*([^*\s][^*]*)\*(?=[\s).,!?:;]|$)/g, "$1<em>$2</em>")
@@ -1011,7 +1078,7 @@
     close.addEventListener("click", () => dismiss());
     copy.addEventListener("click", () => {
       if (!ask || !ask.text) return;
-      navigator.clipboard.writeText(unlink(ask.text)).then(() => {
+      navigator.clipboard.writeText(unmark(ask.text)).then(() => {
         copy.innerHTML = ICON_DONE;
         setTimeout(() => (copy.innerHTML = ICON_COPY), 900);
       }, () => {});
@@ -1032,8 +1099,8 @@
           .trim()
           .replace(/\*\*([^*]+)\*\*/g, "$1")
           .replace(/`([^`]+)`/g, "$1");
-        const links = current.linked ? current.linked.links : [];
-        range.insertNode(links.length ? linkedFragment(plain, links) : document.createTextNode(unlink(plain)));
+        const nodes = current.marked ? current.marked.nodes : [];
+        range.insertNode(nodes.length ? markedFragment(plain, nodes) : document.createTextNode(unmark(plain)));
         replace.textContent = s.replaced;
         replace.disabled = true;
         window.getSelection()?.removeAllRanges();
@@ -1167,7 +1234,7 @@
       instruction: ask.instruction,
       question: ask.question,
       mode: current.mode,
-      text: current.linked ? current.linked.text : current.text,
+      text: current.marked ? current.marked.text : current.text,
       code: current.code,
       context: current.context,
       shot: shot || undefined,

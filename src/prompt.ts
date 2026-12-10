@@ -165,9 +165,11 @@ export function systemPrompt(settings: Settings, ask: Ask): string {
     "- Don't repeat the marked content back and don't describe what it is not.",
     "- If the marked area is empty or unreadable, say so in one sentence.",
   ];
-  if (/\]\(L\d+\)/.test(ask.text ?? "")) {
+  if (markerList(ask.text ?? "")) {
     lines.push(
-      "- The marked text writes its links as [words](L1), [words](L2) and so on. When you translate, rewrite or edit the marked text, keep every marker in your output around the words that carry the same meaning, with the same L number. In any other answer, drop the markers and write the words plainly.",
+      "- The marked text keeps its links and inline formatting (bold, italic, code and so on) as numbered tags like <t1>words</t1>. Tags can be nested.",
+      "- When you translate, rewrite or edit the marked text, keep every tag pair exactly once, with its number, around the words that now carry that meaning, and keep the nesting. Word order may change. Example: \"a <t1>red</t1> <t2><t3>sports</t3> car</t2>\" in French is \"une <t2>voiture <t3>de sport</t3></t2> <t1>rouge</t1>\". Don't add Markdown formatting of your own.",
+      "- In any other answer, drop the tags and write the words plainly.",
     );
   }
   if (settings.language === "uk") {
@@ -182,6 +184,13 @@ export function systemPrompt(settings: Settings, ask: Ask): string {
 }
 
 const TOKEN = /\{(text|code)\}/g;
+const MARKER = /<t(\d+)>/g;
+
+function markerList(text: string): string {
+  const seen = new Set<number>();
+  for (const match of text.matchAll(MARKER)) seen.add(Number(match[1]));
+  return [...seen].sort((a, b) => a - b).map((n) => `t${n}`).join(", ");
+}
 
 export function userText(settings: Settings, ask: Ask): string {
   const parts: string[] = [];
@@ -213,6 +222,8 @@ export function userText(settings: Settings, ask: Ask): string {
   if (ask.shot) parts.push("", `The attached screenshot shows the ${kind} exactly as the user sees it.`);
   const request = inline ? instruction.replace(TOKEN, () => marked || "(see the screenshot)") : instruction;
   parts.push("", `Request: ${request}`);
+  const markers = markerList(marked);
+  if (markers) parts.push(`(If you output the marked text in another form, it must contain each of these tag pairs exactly once: ${markers}.)`);
   return parts.join("\n");
 }
 

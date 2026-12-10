@@ -14,7 +14,7 @@ and no server.
   inside the circle, or a picture of the area when it has no text.
 - **Selected text:** select text, and a small dot appears next to it. Click the dot for **Explain**, **Translate**,
   **Summarize** or your own question. After a prompt command, **Replace on page** swaps the selection for
-  the answer, for example a translation.
+  the answer, for example a translation, and keeps its links and formatting.
 - **Answer card:** the answer appears beside what you marked (Claude streams it, Codex shows it when done). You can
   ask follow-ups in the card. **Esc** closes it.
 - **Quick commands you define:** each one is a **Prompt** (`{text}` is the selection, `{language}` your answer
