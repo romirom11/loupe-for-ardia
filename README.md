@@ -6,7 +6,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/circle.gif" width="900" alt="Pressing Option twice, circling a block of C code on Wikipedia, asking &quot;What does this code do?&quot; and reading the streamed answer in a card under the code">
+  <img src="docs/loupe-demo.gif" width="900" alt="On the German Wikipedia article about the magnifying glass: circling the photo of a stamp and asking &quot;What stamp is this?&quot;, then selecting the first paragraph, choosing Translate and Replace on page, so the paragraph becomes English and keeps its bold text, italics and links">
 </p>
 
 <p align="center">
@@ -34,16 +34,12 @@ text.
 
 ## Select text
 
-<p align="center">
-  <img src="docs/translate.gif" width="820" alt="Selecting a Wikipedia paragraph, clicking the dot at its top-left corner, choosing Translate, then Replace on page: the paragraph becomes Ukrainian and keeps its bold text and links">
-</p>
-
 Select text, and a small dot appears at the top-left corner of the selection. It stays out of the way until you click
 it. Then you get **Explain**, **Translate**, **Summarize** and a field for your own question.
 
 After a command that rewrites the text, **Replace on page** swaps the selection for the answer. Links, bold, italic,
-code and the rest of the inline formatting carry over to the new words, as in the translation above (the answer
-language here is Ukrainian).
+code and the rest of the inline formatting carry over to the new words, as in the demo at the top, where a German
+paragraph becomes English.
 
 ## The answer card
 
