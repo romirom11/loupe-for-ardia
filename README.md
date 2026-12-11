@@ -54,8 +54,6 @@ language here is Ukrainian).
 
 ## Make it yours
 
-<img src="docs/settings.png" width="340" align="right" alt="Loupe Settings sidebar: Assistant, Model, Answer language, Circle shortcut, Show dot on text selection, Command bar, and the lists of text selection and circled area commands">
-
 Open the settings from the gear in the bar or the card, or with the **Loupe: Settings** command. They open in
 Ardia's right sidebar:
 
@@ -70,7 +68,9 @@ Ardia's right sidebar:
   - **Link:** a URL to open, such as `https://www.google.com/search?q={text}`.
   - **Copy.**
 
-<br clear="right">
+<p align="center">
+  <img src="docs/settings.png" width="360" alt="Loupe Settings sidebar: Assistant, Model, Answer language, Circle shortcut, Show dot on text selection, Command bar, and the lists of text selection and circled area commands">
+</p>
 
 ## Get started
 
